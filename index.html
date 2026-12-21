@@ -14,6 +14,8 @@
 <link rel="icon" href="./icon.svg">
 <link rel="stylesheet" href="./style.css">
 <script defer src="./timer.js"></script>
+<script defer src="./sons.js"></script>
+<script defer src="./alertas.js"></script>
 <script defer src="./app.js"></script>
 </head>
 <body>
@@ -53,7 +55,8 @@
 <section id="editor" class="panel">
 <div class="title"><button id="choose"><span id="name"></span><span data-icon="chevron"></span></button><button id="save" class="icon" aria-label="Salvar treino" data-icon="save"></button></div>
 <div id="rows"></div>
-<button id="quick" data-icon="grid">Acesso rápido</button>
+<div class="editorTools"><button id="newPlan" data-icon="plus">Novo treino</button><button id="quick" data-icon="grid">Acesso rápido</button></div>
+<button id="locked" data-icon="lock">Tela bloqueada</button>
 </section>
 <section id="progress" class="panel" hidden></section>
 <section id="laps" class="panel" hidden></section>

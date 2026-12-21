@@ -2,6 +2,7 @@
 const $=s=>document.querySelector(s);
 const {presets,fields,count,min,max,valid,pad,fmt,mmss,plan,locate,elapsed,encode,decode}=Ritmo;
 const paths={
+  lock:"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3",
   timer:'M9 2h6M12 6V3M19 7l2-2M12 9v5l3 1M21 14a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
   watch:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
   history:'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v6l3 2',
@@ -78,11 +79,134 @@ async function wake(){
     if(!active()||!prefs.wake)wake();
   }catch{}finally{locking=false}
 }
+// A faixa é gerada no aparelho e entregue ao reprodutor como um único MP3.
+// O relógio continua independente de interrupções de áudio ou de setInterval.
+let music=null,trial=null;
+const useTrack=()=>prefs.sound&&prefs.track!==false;
+function dispose(player){
+  if(!player)return;
+  player.onpause=player.onended=player.onerror=null;
+  player.pause();
+  URL.revokeObjectURL(player.src);
+  player.removeAttribute('src');player.load();
+}
+function stopTrack(){const player=music;music=null;dispose(player)}
+function stopTrial(){const p=trial;trial=null;dispose(p)}
+function makePlayer(list,offset,title){
+  const player=new Audio();
+  player.preload='auto';
+  player.title=title;
+  player.setAttribute('playsinline','');
+  player.src=URL.createObjectURL(Alertas.audio(list,offset));
+  try{
+    if(navigator.audioSession)navigator.audioSession.type='playback';
+    if(navigator.mediaSession&&window.MediaMetadata){
+      navigator.mediaSession.metadata=new MediaMetadata({title,artist:'Ritmo',artwork:[{src:new URL('./icon-512.png',location.href).href,sizes:'512x512',type:'image/png'}]});
+    }
+  }catch{}
+  return player;
+}
+function syncTrack(offset=elapsed(run,Date.now())){
+  stopTrack();
+  if(!run.running||!useTrack())return;
+
+  if(total-offset>Alertas.maxTime){unlock();toast('Acima de 4 horas, mantenha o Ritmo visível para ouvir os sons.');return}
+  if(offset>=total)return;
+  let p;
+  const fail=()=>{
+    if(music!==p)return;
+    stopTrack();
+    if(prefs.sound)unlock();
+    toast('Áudio interrompido. Pause e continue o treino para reativar os sons.');
+  };
+  try{
+    p=makePlayer(steps,offset,cfg.name);
+    music=p;
+    p.onerror=fail;
+    p.onpause=()=>{if(!p.ended&&run.running)fail()};
+    p.onended=()=>{if(music===p){tick();stopTrack()}};
+    p.play().catch(fail);
+  }catch{stopTrack();unlock();toast('Não foi possível iniciar a faixa. Mantenha o app visível.')}
+}
+function refreshAudio(){
+  if(run.running)syncTrack();
+  else if(!prefs.sound)stopTrack();
+  if(prefs.sound&&!music)unlock();
+}
+function testTrack(){
+  const button=$('#trial'),note=$('#trialNote');
+  if(trial){stopTrial();button.textContent='Testar por 15 segundos';note.textContent='Teste interrompido.';return}
+  const preview=plan({...presets[0],prep:5,work:5,rest:0,rounds:1,cycles:2,gap:0});
+  preview[2].key='rest';
+  const finishTrial=msg=>{
+    stopTrial();
+    button.textContent='Testar por 15 segundos';
+    note.textContent=msg;
+  };
+  try{
+    const p=makePlayer(preview,0,'Teste de alertas');
+    trial=p;
+    const failed=()=>{if(trial===p)finishTrial('O áudio foi interrompido. Experimente os avisos do Scriptable.')};
+    p.onended=()=>finishTrial('Teste encerrado. Se faltou algum aviso, experimente o Scriptable abaixo.');
+    p.onerror=failed;
+    p.onpause=()=>{if(!p.ended)failed()};
+    button.textContent='Interromper teste';
+    note.textContent='Bloqueie a tela agora. Ouça a subida em 5 s, a descida em 10 s e o toque final em 15 s.';
+    p.play().catch(failed);
+  }catch{finishTrial('Áudio indisponível. Experimente os avisos do Scriptable.')}
+}
+dialog.addEventListener('close',stopTrial);
+function copyScript(selector,file){
+  const button=$(selector);
+  const source=fetch(file).then(r=>r.ok?r.text():'').catch(()=>'');
+  button.onclick=async()=>{
+    try{
+      if(!window.ClipboardItem)throw new Error();
+      const data=source.then(s=>{if(!s)throw new Error();return new Blob([s],{type:'text/plain'})});
+      await navigator.clipboard.write([new ClipboardItem({'text/plain':data})]);
+      button.textContent='Código copiado';
+    }catch{
+      const code=await source;
+      if(!code){button.textContent='Reconecte e tente novamente';return}
+      stopTrial();
+      modal('Copiar código','<p>Selecione todo o texto e toque em Copiar.</p><textarea aria-label="Código do script" readonly></textarea>');
+      const area=sheet.querySelector('textarea');area.value=code;area.select();
+    }
+  };
+}
+function lockOptions(){
+  const busy=run.started&&!run.done;
+  const supported=total<=Alertas.maxTime;
+  const trackLabel=supported?'Bipes com a tela bloqueada':'Faixa disponível até 4 horas';
+  modal('Tela bloqueada',
+    '<label class="options">'+trackLabel+'<input id="track" type="checkbox" '+(useTrack()&&supported?'checked ':'')+(supported?'':'disabled')+'></label>'+
+    '<p>Ao iniciar, o Ritmo reproduz todos os bipes em uma faixa de áudio. Ajuste o volume de mídia. O iOS pode interromper a faixa caso outro app assuma o áudio. A voz requer a tela ativa.</p>'+
+    (busy?'<p>Encerre o treino antes de testar ou usar o Scriptable.</p>':
+    '<button id="trial" class="primary">Testar por 15 segundos</button><small id="trialNote" role="status">Toque e bloqueie a tela. Há sinais aos 5, 10 e 15 segundos. O teste usa o volume de mídia.</small>')+
+    '<h3>Notificações pelo iPhone</h3><p>Se a faixa parar, use o <a href="https://apps.apple.com/br/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a>. Os avisos são agendados no iPhone e independem do navegador.</p>'+
+    '<details id="setup"><summary>Configurar pela primeira vez</summary><p>Instale o Scriptable. Copie o código e cole em um novo script com o nome exato <b>RitmoAlertas</b>. Salve e retorne aqui.</p><button class="link" id="copySchedule">Copiar código dos alertas</button><p>Ao agendar, permita notificações, sons e exibição na tela bloqueada. Desative o silencioso e verifique o Foco. Se a primeira permissão demorar, agende outra vez.</p></details>'+
+    '<div class="summary"><span class="workTitle">'+esc(cfg.name)+'</span><b>'+fmt(total/1000)+'</b></div>'+
+    (busy?'':steps.length>=60?'<p>Reduza para até 60 avisos, incluindo o final.</p>':
+    '<a class="primary actionLink" id="schedule" href="'+Alertas.link(cfg)+'">Agendar no Scriptable</a>')+
+    '<small>Confirme no Scriptable e bloqueie a tela. O primeiro aviso sai em cerca de 10 s. Este modo funciona separado do timer, sem pausa nem histórico. Para interromper, cancele os avisos abaixo.</small>'+
+    '<a class="link actionLink" href="scriptable:///run/RitmoAlertas">Cancelar avisos no Scriptable</a>');
+  $('#track').onchange=e=>{
+    prefs.track=e.target.checked;
+    if(prefs.track)prefs.sound=true;
+    store('settings',prefs);soundIcon();refreshAudio();
+  };
+  if($('#trial'))$('#trial').onclick=testTrack;
+  copyScript('#copySchedule','./RitmoAlertas.js');
+  sheet.querySelectorAll('a').forEach(a=>a.addEventListener('click',stopTrial));
+}
+$('#locked').onclick=lockOptions;
+
+
 function unlock(){
   try{sound??=new (window.AudioContext||window.webkitAudioContext)();sound.resume().catch(()=>{})}catch{}
 }
 function beep(hz=920,duration=.16,delay=0){
-  if(!prefs.sound||!sound||sound.state!=='running')return;
+  if(music||!prefs.sound||!sound||sound.state!=='running')return;
   const t=sound.currentTime+delay,o=sound.createOscillator(),gain=sound.createGain();
   o.frequency.value=hz;gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime(.29,t+.01);
   gain.gain.exponentialRampToValueAtTime(.001,t+duration);
@@ -91,7 +215,7 @@ function beep(hz=920,duration=.16,delay=0){
 function announce(label,done=false){
   beep(1050,.32);if(done){beep(1260,.3,.21);beep(1480,.42,.42)}
   if(prefs.pulse&&!document.hidden){document.body.classList.add('pulse');setTimeout(()=>document.body.classList.remove('pulse'),300)}
-  if(prefs.sound&&prefs.voice&&window.speechSynthesis){
+  if(!document.hidden&&prefs.sound&&prefs.voice&&window.speechSynthesis){
     speechSynthesis.cancel();
     const speech=new SpeechSynthesisUtterance(label);speech.lang='pt-BR';speechSynthesis.speak(speech);
   }
@@ -102,20 +226,24 @@ function soundIcon(){
 }
 $('#sound').onclick=()=>{
   prefs.sound=!prefs.sound;store('settings',prefs);soundIcon();
-  if(prefs.sound){unlock();beep()}else window.speechSynthesis?.cancel();
+  refreshAudio();
+  if(prefs.sound&&!run.running){unlock();beep()}else if(!prefs.sound)window.speechSynthesis?.cancel();
 };
 function settings(){
   const items=[['sound','Avisos sonoros'],['voice','Voz em português'],['wake','Manter a tela ligada'],['pulse','Pulso visual ao mudar de fase']];
   modal('Ajustes',items.map(([k,label])=>'<label class="options">'+label+'<input type="checkbox" data-pref="'+k+'" '+(prefs[k]?'checked':'')+'></label>').join('')+
-  '<p>Deixe o app visível para ouvir os avisos. Com a tela bloqueada, o sistema pode suspender os sons. Ao voltar, o relógio se ajusta.</p><button class="link" id="testSound">Testar avisos</button><button class="primary" id="install">Instalar e configurar widgets</button>');
+  '<button class="item" id="lockSettings">Tela bloqueada<span>Configurar</span></button><button class="link" id="testSound">Testar avisos</button><button class="primary" id="install">Instalar e configurar widgets</button>');
   sheet.querySelectorAll('input').forEach(el=>el.onchange=()=>{
     prefs[el.dataset.pref]=el.checked;
     if(el.dataset.pref==='voice'&&el.checked)prefs.sound=true;
     if(!prefs.voice||!prefs.sound)window.speechSynthesis?.cancel();
     sheet.querySelector('[data-pref="sound"]').checked=prefs.sound;
-    store('settings',prefs);soundIcon();wake();unlock();
+    store('settings',prefs);soundIcon();wake();
+    if(['sound','voice'].includes(el.dataset.pref))refreshAudio();
   });
+  $('#lockSettings').onclick=lockOptions;
   $('#testSound').onclick=()=>{
+    if(run.running){$('#testSound').textContent='Pause o timer para testar';return}
     unlock();
     if(!prefs.sound){$('#testSound').textContent='Ative os avisos sonoros';return}
     $('#testSound').textContent='Testar avisos';setTimeout(()=>announce('Exercício'),80);
@@ -130,20 +258,7 @@ function quick(){
   links.map(([name],i)=>'<button class="item" data-copy="'+i+'"><span><strong>'+esc(name)+'</strong><small>'+(i?'Copiar link':'Treino atual · copiar link')+'</small></span>'+icon('copy')+'</button>').join('')+
   '<h3>Widget do Ritmo com Scriptable</h3><p>Para ter quatro botões, instale o <a href="https://apps.apple.com/br/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a>. Copie o código, crie um script chamado Ritmo, cole e execute para ver a prévia. Adicione o widget médio do Scriptable à Tela de Início e selecione Ritmo.</p><button class="link" id="widgetCopy">Copiar código do widget</button><p>O tamanho pequeno abre o timer. Para trocar, use o parâmetro HIIT, Tabata ou Cronômetro. Esses widgets abrem o navegador e não mostram a contagem ao vivo.</p>'+
   '<h3>Android</h3><p>No menu do Chrome, escolha Instalar app ou Adicionar à tela inicial. Em aparelhos compatíveis, pressione o ícone do Ritmo para ver os atalhos.</p><small>Os dados são locais. O navegador e o app instalado podem ter históricos separados. O link do treino inclui o nome e os tempos.</small>');
-  const source=fetch('./widget.js').then(r=>r.ok?r.text():'').catch(()=>'');
-  $('#widgetCopy').onclick=async()=>{
-    try{
-      if(!window.ClipboardItem)throw new Error();
-      const data=source.then(s=>{if(!s)throw new Error();return new Blob([s],{type:'text/plain'})});
-      await navigator.clipboard.write([new ClipboardItem({'text/plain':data})]);
-      $('#widgetCopy').textContent='Código copiado';
-    }catch{
-      const code=await source;
-      if(!code){$('#widgetCopy').textContent='Reconecte e tente novamente';return}
-      modal('Copiar código','<p>Selecione todo o texto e toque em Copiar.</p><textarea aria-label="Código do widget" readonly></textarea>');
-      const area=sheet.querySelector('textarea');area.value=code;area.select();
-    }
-  };
+  copyScript('#widgetCopy','./widget.js');
   sheet.querySelectorAll('[data-copy]').forEach(el=>el.onclick=async()=>{
     const url=new URL(links[+el.dataset.copy][1],base).href;
     try{await navigator.clipboard.writeText(url);el.querySelector('small').textContent='Link copiado'}
@@ -162,8 +277,10 @@ function choose(){
   modal('Meus treinos',list.map((p,i)=>'<div class="split"><button class="item" data-pick="'+i+'"><span><strong>'+esc(p.name)+'</strong><small>'+p.rounds+' × '+mmss(p.work)+' · '+p.cycles+(p.cycles===1?' ciclo':' ciclos')+'</small></span><em>'+fmt(plan(p).at(-1).end/1000)+'</em></button>'+(i<saved.length?'<button class="icon danger" aria-label="Excluir treino '+esc(p.name)+'" data-del="'+i+'">'+icon('trash',19)+'</button>':'')+'</div>').join('')+'<button class="primary" id="new">Novo treino</button>');
   sheet.querySelectorAll('[data-pick]').forEach(el=>el.onclick=()=>choosePlan(list[+el.dataset.pick]));
   sheet.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>confirmSheet('Excluir treino?',esc(saved[+el.dataset.del].name)+' sairá dos treinos salvos.','Excluir',()=>{saved.splice(+el.dataset.del,1);store('saved',saved);choose()}));
-  $('#new').onclick=()=>{choosePlan({...presets[0],name:'Meu treino'});edit('work')};
+  $('#new').onclick=newPlan;
 }
+function newPlan(){choosePlan({...presets[0],name:'Meu treino'});edit('work')}
+$('#newPlan').onclick=newPlan;
 $('#choose').onclick=choose;
 $('#save').onclick=()=>{
   modal('Salvar treino','<form><label>Nome do treino<input id="trainName" maxlength="40" required value="'+esc(cfg.name)+'"></label><small>Salvo somente neste aparelho.</small><button class="primary">Salvar</button></form>');
@@ -313,7 +430,8 @@ function tick(){
   }
 }
 function play(){
-  unlock();tick();
+  tick();
+  if(tab==='timer'&&!useTrack()&&prefs.sound)unlock();
   if(tab==='timer'&&run.done)run=fresh();
   const s=tab==='timer'?run:watch,now=Date.now();
   if(s.running){
@@ -323,6 +441,7 @@ function play(){
     s.running=true;s.started=true;s.since=now;
     if(tab==='timer')lastPhase=-1;
   }
+  if(tab==='timer')syncTrack(s.offset);
   store(tab,s);wake();render();
 }
 $('#play').onclick=play;
@@ -337,7 +456,7 @@ function reset(){
     return;
   }
   const clear=()=>{
-    window.speechSynthesis?.cancel();run=fresh();lastPhase=-1;store('timer',run);wake();render();
+    stopTrack();window.speechSynthesis?.cancel();run=fresh();lastPhase=-1;store('timer',run);wake();render();
   };
   if(run.started&&!run.done)confirmSheet('Encerrar treino?','O timer voltará ao início. Treinos interrompidos não entram no histórico.','Encerrar',clear);
   else if(run.done)clear();
@@ -345,7 +464,8 @@ function reset(){
 }
 $('#reset').onclick=reset;
 $('#next').onclick=()=>{
-  unlock();tick();
+  tick();
+  if(tab==='timer'&&!useTrack()&&prefs.sound)unlock();
   if(tab==='watch'){
     if(!watch.running)return;
     watch.laps.push(elapsed(watch,Date.now()));store('watch',watch);render();return;
@@ -358,7 +478,8 @@ $('#next').onclick=()=>{
     run.started=run.running=true;
   }
   run.offset=phase.end;run.skipped+=phase.end-t;run.since=now;
-  if(run.offset>=total){finish();return}
+  if(run.offset>=total){stopTrack();unlock();finish();return}
+  syncTrack(run.offset);
   store('timer',run);wake();render();
 };
 function lapList(laps){
@@ -381,9 +502,11 @@ function historyView(){
     if($('#reuse'))$('#reuse').onclick=()=>{choosePlan(p);window.scrollTo(0,0)};
   });
 }
-document.addEventListener('visibilitychange',()=>{wake();if(!document.hidden){if(active())unlock();tick()}});
+document.addEventListener('visibilitychange',()=>{wake();if(!document.hidden){if(run.running&&!music&&prefs.sound)unlock();tick()}});
 window.addEventListener('pageshow',()=>{wake();tick()});
 soundIcon();render();wake();
 if(query.get('widget')==='ios')quick();
+if(query.has('alertas'))lockOptions();
+if(run.running&&useTrack())toast('Pause e continue o timer para reativar os bipes com a tela bloqueada.');
 setInterval(()=>{if(active())tick()},40);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast('O modo offline não está disponível.'));
