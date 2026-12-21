@@ -101,7 +101,7 @@ function makePlayer(list,offset,title){
   try{
     if(navigator.audioSession)navigator.audioSession.type='playback';
     if(navigator.mediaSession&&window.MediaMetadata){
-      navigator.mediaSession.metadata=new MediaMetadata({title,artist:'Ritmo',artwork:[{src:new URL('./icon-512.png',location.href).href,sizes:'512x512',type:'image/png'}]});
+      navigator.mediaSession.metadata=new MediaMetadata({title,artist:'Ritmo',artwork:[{src:new URL('./icon-512.png?v=4',location.href).href,sizes:'512x512',type:'image/png'}]});
     }
   }catch{}
   return player;
