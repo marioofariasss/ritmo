@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101113">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ritmo">
+<meta name="description" content="Timer de treinos por intervalos, HIIT, Tabata e cronômetro com voltas. Crie e salve seus treinos no aparelho.">
+<title>Ritmo • Timer de treinos</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<link rel="icon" href="./icon.svg">
+<link rel="stylesheet" href="./style.css">
+<script defer src="./timer.js"></script>
+<script defer src="./app.js"></script>
+</head>
+<body>
+<header><div class="bar">
+<h1><svg aria-hidden="true" viewBox="0 0 47 32"><path fill="currentColor" d="M0 31 14 1h8L8 31zm13 0L27 1h10a9 9 0 0 1 3 17l4 13h-9l-4-16h4a3.5 3.5 0 0 0 0-7h-3L21 31Z"/></svg>Ritmo</h1>
+<nav aria-label="Modos">
+<button data-tab="timer" data-icon="timer">Timer</button>
+<button data-tab="watch" data-icon="watch">Cronômetro</button>
+<button data-tab="history" data-icon="history">Histórico</button>
+</nav>
+<div class="tools"><button id="sound" aria-label="Som" class="icon"></button><button id="settings" aria-label="Ajustes" class="icon" data-icon="settings"></button></div>
+</div></header>
+<main>
+<section id="studio">
+<div id="clock">
+<div id="face">
+<svg viewBox="0 0 400 400" aria-hidden="true" id="dial">
+<defs><mask id="segments"><circle id="cuts" cx="200" cy="200" r="192" fill="none" stroke="white" stroke-width="16" pathLength="100"/></mask></defs>
+<g transform="rotate(-90 200 200)" mask="url(#segments)" fill="none" stroke-width="11">
+<circle cx="200" cy="200" r="192" stroke="#33363a"/>
+<circle id="arc" cx="200" cy="200" r="192" pathLength="100" stroke="currentColor"/>
+</g>
+<g id="ticks"></g>
+</svg>
+<div class="center">
+<div id="stage" aria-live="polite"></div>
+<div id="digits" role="timer">06:00</div>
+<div id="detail"></div>
+</div>
+</div>
+<div class="actions">
+<button class="round" id="reset" aria-label="Redefinir" data-icon="reset"></button>
+<button class="primary" id="play"></button>
+<button class="round" id="next" aria-label="Avançar"></button>
+</div>
+</div>
+<section id="editor" class="panel">
+<div class="title"><button id="choose"><span id="name"></span><span data-icon="chevron"></span></button><button id="save" class="icon" aria-label="Salvar treino" data-icon="save"></button></div>
+<div id="rows"></div>
+<button id="quick" data-icon="grid">Acesso rápido</button>
+</section>
+<section id="progress" class="panel" hidden></section>
+<section id="laps" class="panel" hidden></section>
+</section>
+<section id="history" hidden></section>
+</main>
+<dialog aria-labelledby="modalTitle"><div class="title"><h2 id="modalTitle"></h2><button class="icon" id="close" aria-label="Fechar" data-icon="close"></button></div><div id="sheet"></div></dialog>
+<div id="toast" role="status"></div>
+<noscript>Ative o JavaScript para usar o Ritmo.</noscript>
+</body></html>
