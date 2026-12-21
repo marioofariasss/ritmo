@@ -135,3 +135,18 @@ details p{margin:12px 0 0}
 #sheet .primary.actionLink{font-weight:700;color:#10120c}
 #trial{margin:0 0 10px}
 @media(max-width:380px){.editorTools #quick,#newPlan{gap:4px;font-size:.85rem}.editorTools svg{width:18px}}
+.planRow{display:flex;align-items:center;border-top:1px solid var(--line)}
+.planRow .item{border:0;flex:1;min-width:0;justify-content:flex-start}
+.planRow .item span{max-width:100%}
+.planRow .pencil{color:var(--lime)}
+.planRow .danger{margin-right:-7px}
+#editCancel,#restore{width:100%;margin-top:8px}
+#planEdit>small{margin-bottom:10px}
+.planField,.planField>div{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.planField{border-top:1px solid var(--line);min-height:56px}
+.planField .metric{gap:8px;font-size:.95rem}
+.planField input[type=number]{appearance:textfield;-moz-appearance:textfield;font-size:1.05rem;width:54px;min-height:42px;padding:5px 1px;margin:5px 0;border-radius:10px}
+.planField input::-webkit-inner-spin-button,.planField input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#planEdit .primary{margin-top:5px}
+#editTotal{color:var(--lime)}
+@media(max-width:360px){.planField input[type=number]{width:44px}.planField .metric svg{display:none}.planField .metric{gap:0}.planRow small{font-size:.8rem}}

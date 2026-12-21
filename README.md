@@ -26,7 +26,7 @@ O app usa o relógio do aparelho para recuperar a fase correta ao voltar.
 
 ## Criar e editar
 
-Toque em Novo treino, ajuste as durações e salve pelo marcador ao lado do nome. Toque no nome para abrir os treinos salvos. Salvar com o mesmo nome permite atualizar o treino. Um nome diferente cria outra versão.
+Toque em Novo treino, ajuste as durações e salve pelo marcador ao lado do nome. Toque no nome para abrir Meus treinos. Use o lápis para renomear ou mudar os tempos e repetições, inclusive nos quatro treinos originais. A lixeira pede confirmação e mantém o histórico. Restaurar treinos originais excluídos recupera apenas os que faltam neste aparelho. Salvar com o mesmo nome permite atualizar o treino. Um nome diferente cria outra versão.
 
 ## Alertas com a tela bloqueada
 

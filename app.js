@@ -1,7 +1,8 @@
 'use strict';
 const $=s=>document.querySelector(s);
-const {presets,fields,count,min,max,valid,pad,fmt,mmss,plan,locate,elapsed,encode,decode}=Ritmo;
+const {library,presets,fields,count,min,max,valid,pad,fmt,mmss,plan,locate,elapsed,encode,decode}=Ritmo;
 const paths={
+  pencil:'M14 5l5 5M4 15 16.5 2.5a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L9 20l-6 1z',
   lock:"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3",
   timer:'M9 2h6M12 6V3M19 7l2-2M12 9v5l3 1M21 14a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
   watch:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
@@ -36,8 +37,8 @@ function read(key,fallback){
   try{return JSON.parse(localStorage.getItem('ritmo:'+key))??fallback}catch{return fallback}
 }
 function store(key,value){
-  try{localStorage.setItem('ritmo:'+key,JSON.stringify(value))}
-  catch{toast('Sem espaço para salvar neste navegador.')}
+  try{localStorage.setItem('ritmo:'+key,JSON.stringify(value));return true}
+  catch{toast('Sem espaço para salvar neste navegador.');return false}
 }
 const dialog=$('dialog'),sheet=$('#sheet');
 function modal(title,html){
@@ -56,15 +57,23 @@ function confirmSheet(title,msg,label,action){
   $('#confirm').onclick=()=>{closeSheet();action()};$('#cancel').onclick=closeSheet;
 }
 const fresh=()=>({running:false,offset:0,since:0,started:false,laps:[],skipped:0,done:false});
-let cfg=read('config',presets[0]), saved=read('saved',[]).filter(valid), log=read('log',[]);
-if(!valid(cfg))cfg=presets[0];
+let saved=library.collection(read('workouts',null),read('saved',[])),log=read('log',[]);
+let cfg=library.currentPlan(saved,read('config',null));
 let run=read('timer',fresh()),watch=read('watch',fresh());
 const prefs=read('settings',{sound:true,voice:false,wake:true,pulse:false});
 const query=new URLSearchParams(location.search);
 let tab=query.get('modo')==='cronometro'?'watch':'timer';
-const requested=decode(query.get('config')||'')||({hiit:presets[0],tabata:presets[1],circuito:presets[2]})[query.get('treino')];
-if(valid(requested)&&(!run.started||run.done)){cfg=requested;run=fresh();store('timer',run);store('config',cfg)}
-else if(valid(requested)&&encode(requested)!==encode(cfg))toast('Encerre o treino atual para trocar de treino.');
+const shortcut=query.get('treino');
+const requested=decode(query.get('config')||'')||saved.find(p=>p.id===shortcut);
+if(valid(requested)&&(!run.started||run.done)){
+  cfg=library.currentPlan(saved,requested);run=fresh();store('timer',run);store('config',cfg);
+}else if(valid(requested)&&encode(requested)!==encode(cfg))toast('Encerre o treino atual para trocar de treino.');
+else if(shortcut&&!requested)toast('Esse treino não está mais na lista deste aparelho.');
+if(query.has('treino')||query.has('config')){
+  const clean=new URL(location.href);
+  clean.searchParams.delete('treino');clean.searchParams.delete('config');
+  history.replaceState(null,'',clean);
+}
 let steps=plan(cfg),total=steps.at(-1).end;
 let sound,lock,locking=false;
 const active=()=>run.running||watch.running;
@@ -101,7 +110,7 @@ function makePlayer(list,offset,title){
   try{
     if(navigator.audioSession)navigator.audioSession.type='playback';
     if(navigator.mediaSession&&window.MediaMetadata){
-      navigator.mediaSession.metadata=new MediaMetadata({title,artist:'Ritmo',artwork:[{src:new URL('./icon-512.png?v=4',location.href).href,sizes:'512x512',type:'image/png'}]});
+      navigator.mediaSession.metadata=new MediaMetadata({title,artist:'Ritmo',artwork:[{src:new URL('./icon-512.png?v=5',location.href).href,sizes:'512x512',type:'image/png'}]});
     }
   }catch{}
   return player;
@@ -253,7 +262,8 @@ function settings(){
 $('#settings').onclick=settings;
 function quick(){
   const base=new URL('./',location.href);
-  const links=[[cfg.name,'?config='+encodeURIComponent(encode(cfg))],['Cronômetro','?modo=cronometro'],['Tabata','?treino=tabata'],['HIIT clássico','?treino=hiit']];
+  const links=[[cfg.name,'?config='+encodeURIComponent(encode(cfg))],['Cronômetro','?modo=cronometro']];
+  for(const p of saved)if(['hiit','tabata','circuito','contagem'].includes(p.id)&&p.id!==cfg.id)links.push([p.name,'?config='+encodeURIComponent(encode(p))]);
   modal('Acesso rápido','<h3>Instalar no iPhone</h3><p>Abra o Ritmo no Safari. Toque em Compartilhar, em Adicionar à Tela de Início e ative Abrir como App da Web. Toque em Adicionar.</p><h3>Widget do Atalhos</h3><p>Copie um link abaixo. No app Atalhos, toque em +, adicione a ação Abrir URLs e cole o link. Salve o atalho com um nome.</p><p>Na Tela de Início, mantenha o fundo pressionado. Toque em Editar, Adicionar Widget e escolha Atalhos. Edite o widget e selecione seu atalho. Ele abre o modo escolhido no navegador. Toque em Iniciar para começar.</p>'+
   links.map(([name],i)=>'<button class="item" data-copy="'+i+'"><span><strong>'+esc(name)+'</strong><small>'+(i?'Copiar link':'Treino atual · copiar link')+'</small></span>'+icon('copy')+'</button>').join('')+
   '<h3>Widget do Ritmo com Scriptable</h3><p>Para ter quatro botões, instale o <a href="https://apps.apple.com/br/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a>. Copie o código, crie um script chamado Ritmo, cole e execute para ver a prévia. Adicione o widget médio do Scriptable à Tela de Início e selecione Ritmo.</p><button class="link" id="widgetCopy">Copiar código do widget</button><p>O tamanho pequeno abre o timer. Para trocar, use o parâmetro HIIT, Tabata ou Cronômetro. Esses widgets abrem o navegador e não mostram a contagem ao vivo.</p>'+
@@ -272,27 +282,94 @@ function refreshPlan(){
 function choosePlan(p){
   cfg={...p};run=fresh();store('timer',run);refreshPlan();tab='timer';closeSheet();render();
 }
+function persistList(next){
+  if(!store('workouts',next)){
+    closeSheet();
+    return false;
+  }
+  saved=next;
+  return true;
+}
 function choose(){
-  const list=[...saved,...presets];
-  modal('Meus treinos',list.map((p,i)=>'<div class="split"><button class="item" data-pick="'+i+'"><span><strong>'+esc(p.name)+'</strong><small>'+p.rounds+' × '+mmss(p.work)+' · '+p.cycles+(p.cycles===1?' ciclo':' ciclos')+'</small></span><em>'+fmt(plan(p).at(-1).end/1000)+'</em></button>'+(i<saved.length?'<button class="icon danger" aria-label="Excluir treino '+esc(p.name)+'" data-del="'+i+'">'+icon('trash',19)+'</button>':'')+'</div>').join('')+'<button class="primary" id="new">Novo treino</button>');
+  const list=saved;
+  const rows=list.map((p,i)=>{
+    const title=esc(p.name);
+    const time=fmt(plan(p).at(-1).end/1000);
+    return '<div class="planRow"><button class="item" data-pick="'+i+'"><span><strong>'+title+'</strong><small>'+p.rounds+' × '+mmss(p.work)+' · '+p.cycles+(p.cycles===1?' ciclo':' ciclos')+' · '+time+'</small></span></button>'+
+      '<button class="icon pencil" aria-label="Editar treino '+title+'" data-edit="'+i+'">'+icon('pencil',19)+'</button>'+
+      '<button class="icon danger" aria-label="Excluir treino '+title+'" data-del="'+i+'">'+icon('trash',19)+'</button></div>';
+  }).join('');
+  modal('Meus treinos',(rows||'<p>Você ainda não tem treinos salvos.</p>')+
+    '<button class="primary" id="new">Novo treino</button>'+
+    (library.missing(list).length?'<button class="link" id="restore">Restaurar treinos originais excluídos</button>':''));
   sheet.querySelectorAll('[data-pick]').forEach(el=>el.onclick=()=>choosePlan(list[+el.dataset.pick]));
-  sheet.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>confirmSheet('Excluir treino?',esc(saved[+el.dataset.del].name)+' sairá dos treinos salvos.','Excluir',()=>{saved.splice(+el.dataset.del,1);store('saved',saved);choose()}));
+  sheet.querySelectorAll('[data-edit]').forEach(el=>el.onclick=()=>editPlan(list[+el.dataset.edit]));
+  sheet.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>{
+    const p=list[+el.dataset.del];
+    confirmSheet('Excluir treino?','O treino <b>'+esc(p.name)+'</b> sairá da lista neste aparelho. Seu histórico será mantido.','Excluir',()=>{
+      const result=library.removePlan(saved,cfg,p.id);
+      if(!persistList(result.list))return;
+      if(cfg.id===p.id)choosePlan(result.current);
+      choose();
+    });
+    $('#cancel').onclick=choose;
+  });
+  if($('#restore'))$('#restore').onclick=()=>{
+    if(persistList([...saved,...library.missing(saved)]))choose();
+  };
   $('#new').onclick=newPlan;
+}
+function editPlan(p){
+  const input=(k,label,value,lo,hi)=>'<input type="number" name="'+k+'" aria-label="'+label+'" inputmode="numeric" value="'+value+'" min="'+lo+'" max="'+hi+'" required>';
+  const rows=Object.keys(fields).map(k=>{
+    const [label,sym,color]=fields[k];
+    const values=count(k)?input(k,label,p[k],1,99):
+      input(k+'Min',label+' em minutos',pad(Math.floor(p[k]/60)),0,99)+'<b>:</b>'+input(k+'Sec',label+' em segundos',pad(p[k]%60),0,59);
+    return '<div class="planField" data-field="'+k+'"><span class="metric"><span style="color:'+color+'">'+icon(sym,18)+'</span>'+label+'</span><div>'+values+'</div></div>';
+  }).join('');
+  modal('Editar treino','<form id="planEdit"><label>Nome do treino<input name="title" maxlength="40" required value="'+esc(p.name)+'"></label><small>Durações em minutos e segundos</small>'+rows+'<div class="summary">Tempo total<b id="editTotal"></b></div><small role="alert" class="danger" id="editError"></small><button class="primary">Salvar alterações</button><button type="button" class="link" id="editCancel">Cancelar</button></form>');
+  const form=$('#planEdit'),inputs=form.elements;
+  function preview(){
+    const next={...p,name:inputs.namedItem('title').value.trim()};
+    for(const k of Object.keys(fields))next[k]=count(k)?+inputs[k].value:60*inputs[k+'Min'].value+(+inputs[k+'Sec'].value);
+    form.querySelector('[data-field="gap"]').hidden=next.cycles<=1;
+    $('#editTotal').textContent=valid(next)&&form.matches(':valid')?fmt(plan(next).at(-1).end/1000):'—';
+    $('#editError').textContent='';
+    return next;
+  }
+  preview();form.oninput=preview;
+  $('#editCancel').onclick=choose;
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const next=preview();
+    if(!valid(next)){$('#editError').textContent=!next.name?'Informe o nome do treino.':'O exercício precisa durar pelo menos 1 segundo.';return}
+    if(!library.sameName(p.name,next.name)&&saved.some(x=>x.id!==p.id&&library.sameName(x.name,next.name))){
+      $('#editError').textContent='Já existe um treino com esse nome.';return;
+    }
+    savePlan(next,'Treino atualizado');
+  };
+}
+function savePlan(p,message){
+  if(!persistList(library.replacePlan(saved,p)))return;
+  choosePlan(p);toast(message);
 }
 function newPlan(){choosePlan({...presets[0],name:'Meu treino'});edit('work')}
 $('#newPlan').onclick=newPlan;
 $('#choose').onclick=choose;
 $('#save').onclick=()=>{
-  modal('Salvar treino','<form><label>Nome do treino<input id="trainName" maxlength="40" required value="'+esc(cfg.name)+'"></label><small>Salvo somente neste aparelho.</small><button class="primary">Salvar</button></form>');
+  modal('Salvar treino','<form><label>Nome do treino<input id="trainName" maxlength="40" required value="'+esc(cfg.name)+'"></label><small>Use outro nome para salvar uma cópia neste aparelho.</small><button class="primary">Salvar</button></form>');
   const input=$('#trainName');input.focus();input.select();
   sheet.querySelector('form').onsubmit=e=>{
     e.preventDefault();const name=input.value.trim();if(!name)return;
-    const p={...cfg,name},i=saved.findIndex(s=>s.name.toLowerCase()===name.toLowerCase());
-    function commit(){if(i>=0)saved.splice(i,1);saved.unshift(p);store('saved',saved);choosePlan(p);toast('Treino salvo')}
-    if(i>=0)confirmSheet('Atualizar treino?','Substituir a configuração salva de '+esc(name)+'?','Atualizar',commit);
+    const same=p=>library.sameName(p.name,name);
+    const target=saved.find(p=>p.id===cfg.id&&same(p))||saved.find(same);
+    const commit=()=>savePlan({...cfg,name,id:target?.id||'local-'+crypto.randomUUID()},target?'Treino atualizado':'Treino salvo');
+    if(target)confirmSheet('Atualizar treino?','Substituir a configuração salva de '+esc(name)+'?','Atualizar',commit);
     else commit();
   };
 };
+
+
 function update(k,n){
   if(run.started)return;
   cfg={...cfg,[k]:Math.max(min(k),Math.min(max(k),n))};
@@ -460,7 +537,7 @@ function reset(){
   };
   if(run.started&&!run.done)confirmSheet('Encerrar treino?','O timer voltará ao início. Treinos interrompidos não entram no histórico.','Encerrar',clear);
   else if(run.done)clear();
-  else choosePlan(saved.find(p=>p.name===cfg.name)||presets.find(p=>p.name===cfg.name)||presets[0]);
+  else choosePlan(saved.find(p=>p.id===cfg.id)||saved[0]||library.draft());
 }
 $('#reset').onclick=reset;
 $('#next').onclick=()=>{

@@ -61,6 +61,32 @@ const Ritmo = (() => {
       return valid(p)?p:null;
     }catch{return null}
   }
-  return {presets,fields,count,min,max,valid,pad,fmt,mmss,plan,locate,elapsed,encode,decode};
+  // IDs fixos mantêm os atalhos associados ao treino mesmo após renomear.
+  const originals=presets.map((p,i)=>({...p,id:['hiit','tabata','circuito','contagem'][i]}));
+  const sameName=(a,b)=>a.trim().toLocaleLowerCase('pt-BR')===b.trim().toLocaleLowerCase('pt-BR');
+  function collection(current,legacy=[]){
+    if(Array.isArray(current))return current.filter(p=>valid(p)&&typeof p.id==='string');
+    const prior=Array.isArray(legacy)?legacy.filter(valid):[];
+    return [...prior.map((p,i)=>({...p,id:'local-'+i})),...originals.map(p=>({...p}))];
+  }
+  const draft=()=>({...presets[3],name:'Meu treino'});
+  const missing=list=>originals.filter(o=>!list.some(p=>p.id===o.id));
+  function currentPlan(list,stored){
+    if(!valid(stored)||stored.id&&!list.some(p=>p.id===stored.id))return {...(list[0]||draft())};
+    if(stored.id)return stored;
+    const match=list.find(p=>encode(p)===encode(stored))||list.find(p=>sameName(p.name,stored.name));
+    return match?{...stored,id:match.id}:stored;
+  }
+  function replacePlan(list,p){
+    if(!valid(p)||!p.id)throw Error('Treino inválido');
+    return list.some(x=>x.id===p.id)?list.map(x=>x.id===p.id?p:x):[p,...list];
+  }
+  function removePlan(list,cfg,id){
+    const next=list.filter(x=>x.id!==id);
+    return {list:next,current:cfg.id===id?{...(next[0]||draft())}:cfg};
+  }
+  const library={collection,originals,sameName,draft,missing,currentPlan,replacePlan,removePlan};
+
+  return {library,presets,fields,count,min,max,valid,pad,fmt,mmss,plan,locate,elapsed,encode,decode};
 })();
 if(typeof module!=='undefined') module.exports=Ritmo;
